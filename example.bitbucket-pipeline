@@ -1,0 +1,38 @@
+image: atlassian/default-image:4
+
+# ----------------------------------------------------------------------------
+# This pipeline does NOT copy files to EC2. Instead it SSHes into the server
+# and tells it to "git pull" itself. This keeps EC2's git history in sync
+# with Bitbucket exactly, and means no build artifacts are transferred over
+# the network — the server always has a clean, real git checkout.
+#
+# Required Bitbucket repository variables (Repo settings > Pipelines > Repository variables):
+#   SSH_HOST            e.g. 12.34.56.78 or ec2-xx-xx-xx-xx.compute.amazonaws.com
+#   SSH_USER            e.g. ubuntu (or www-data if you allow it to log in)
+#   SSH_PRIVATE_KEY     the private key (base64-encoded, see setup-instructions.md), marked "Secured"
+#   DEPLOY_PATH         e.g. /var/www/laravel-app
+# ----------------------------------------------------------------------------
+
+pipelines:
+  branches:
+    main:
+      - step:
+          name: Deploy to EC2
+          deployment: production
+          script:
+            - echo "$SSH_PRIVATE_KEY" | base64 -d > /tmp/deploy_key
+            - chmod 600 /tmp/deploy_key
+            - mkdir -p ~/.ssh
+            - ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+            - ssh -i /tmp/deploy_key "$SSH_USER@$SSH_HOST" "bash $DEPLOY_PATH/deploy.sh"
+            - rm -f /tmp/deploy_key
+
+  # Optional: deploy a staging/dev branch to a separate box by adding another
+  # branch entry here with its own repository/deployment variables, e.g.:
+  # branches:
+  #   develop:
+  #     - step:
+  #         name: Deploy to Staging
+  #         deployment: staging
+  #         script:
+  #           - ...same as above with STAGING_* variables...
